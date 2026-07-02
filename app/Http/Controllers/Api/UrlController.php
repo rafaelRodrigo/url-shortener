@@ -5,62 +5,79 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UrlResource;
 use App\Models\Url;
+use App\Services\UrlShortenerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class UrlController extends Controller
 {
+    public function __construct(
+        private readonly UrlShortenerService $urlShortenerService
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
-        $query = Url::query();
-
-        if ($search = $request->query('search')) {
-            $query->where('original_url', 'like', "%{$search}%")
-                ->orWhere('short_code', 'like', "%{$search}%");
+        try {
+            $urls = $this->urlShortenerService->list($request->query('search'));
+            return UrlResource::collection($urls)->response();
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Erro ao buscar as URLs cadastradas.',
+            ], 500);
         }
-
-        $urls = $query->latest()->paginate(15);
-
-        return UrlResource::collection($urls)
-            ->response()
-            ->setStatusCode(200);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $url = Url::create([
-            'original_url' => $request->original_url,
-        ]);
-
-        return (new UrlResource($url))
-            ->response()
-            ->setStatusCode(201);
+        try {
+            $url = $this->urlShortenerService->shorten($request->original_url,);
+            return (new UrlResource($url))->response()->setStatusCode(201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Erro ao criar a URL encurtada.',
+            ], 500);
+        }
     }
 
     public function show(Url $url): JsonResponse
     {
-        return (new UrlResource($url))
-            ->response()
-            ->setStatusCode(200);
+        try {
+            return (new UrlResource($url))
+                ->response()
+                ->setStatusCode(200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Erro ao buscar a URL.',
+            ], 500);
+        }
     }
 
     public function update(Request $request, Url $url): JsonResponse
     {
-        $url->update([
-            'original_url' => $request->original_url,
-        ]);
-
-        return (new UrlResource($url))
-            ->response()
-            ->setStatusCode(200);
+        try {
+            $url = $this->urlShortenerService->update($url, $request->original_url);
+            return (new UrlResource($url))
+                ->response()
+                ->setStatusCode(200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Erro ao atualizar a URL.',
+            ], 500);
+        }
     }
 
     public function destroy(Url $url): JsonResponse
     {
-        $url->delete();
+        try {
+            $this->urlShortenerService->delete($url);
+            return response()->json([
+                'message' => 'URL removida com sucesso.',
+            ], 200);
 
-        return response()->json([
-            'message' => 'URL removida com sucesso.',
-        ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Erro ao excluir a URL.',
+            ], 500);
+        }
     }
 }
